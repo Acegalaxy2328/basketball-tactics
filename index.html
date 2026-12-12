@@ -43,7 +43,7 @@ h1 span{color:var(--acc)}
 #pn:focus-visible{outline-offset:1px}
 header{position:relative;z-index:5}
 .dd{position:relative}
-#dfBtn{gap:4px;padding:0 10px}
+#dfBtn{gap:4px;padding:0 10px;white-space:nowrap}
 .menu{position:absolute;right:0;top:calc(100% + 6px);background:var(--bar);border:1px solid #ffffff22;border-radius:14px;padding:6px;display:grid;gap:2px;min-width:180px;box-shadow:0 12px 30px #0008}
 .menu[hidden]{display:none}
 .menu .mh{font-size:12px;color:var(--mute);padding:4px 10px}
@@ -111,9 +111,13 @@ footer{background:var(--bar);padding:8px 10px 10px;display:grid;gap:8px}
 .chip{min-width:40px;border-radius:999px;font:700 18px "Barlow Condensed",sans-serif;padding:0 10px}
 .chip.on{background:var(--ink);color:var(--bg)}
 .small{font-size:13px}
+.pb{border-top:1px solid #ffffff1a;padding-top:8px}
+.pbmain{background:var(--acc);color:#1b0f02;font-weight:700;min-width:96px}
+#spdBtn{font-variant-numeric:tabular-nums;min-width:86px}
+#pbInfo{font-size:13px;color:var(--mute);white-space:nowrap;padding-left:4px}
 #hint{font-size:12px;color:var(--mute);padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
-@media(min-width:760px){footer{grid-template-columns:auto minmax(0,1fr);align-items:center}#hint{grid-column:1/-1}}
+@media(min-width:760px){footer{grid-template-columns:auto minmax(0,1fr);align-items:center}#hint,.pb{grid-column:1/-1}}
 </style>
 <footer>
   <div class="row" id="tools" role="group" aria-label="工具">
@@ -131,8 +135,13 @@ footer{background:var(--bar);padding:8px 10px 10px;display:grid;gap:8px}
     <span class="sep"></span>
     <div class="row" id="steps" aria-label="步驟"></div>
     <button id="addStep" class="small">＋記錄步驟</button>
-    <button id="playBtn" aria-label="播放"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 2l11 6-11 6z" fill="currentColor"/></svg></button>
     <button id="delStep" class="small" hidden>刪除步驟</button>
+  </div>
+  <div class="row pb" role="group" aria-label="播放控制">
+    <button id="playBtn" class="pbmain" aria-label="播放"></button>
+    <button id="stopBtn" class="small" hidden aria-label="停止播放"><svg width="14" height="14" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor"/></svg>停止</button>
+    <button id="spdBtn" class="small">速度 1x</button>
+    <span id="pbInfo"></span>
   </div>
   <div id="hint"></div>
 </footer>
@@ -300,6 +309,7 @@ function draw(s=B()){
 function renderSteps(s){
   $('#steps').innerHTML=s.steps.map((_,i)=>`<button class="chip${i===cur?' on':''}" data-i="${i}" aria-label="步驟 ${i+1}">${i+1}</button>`).join('');
   $('#delStep').hidden=!s.steps.length;
+  if(typeof updPB==='function')updPB();
 }
 const commit=()=>{save();draw()};
 
@@ -428,28 +438,52 @@ $('#delStep').onclick=()=>{
   toast(`已刪除步驟 ${i+1}`);cur=-1;commit();
 };
 
-const PLAY='<svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 2l11 6-11 6z" fill="currentColor"/></svg>';
-const STOP='<svg width="16" height="16" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor"/></svg>';
-function stop(){playing=false;$('#playBtn').innerHTML=PLAY;$('#playBtn').setAttribute('aria-label','播放');draw()}
+const ICON_PLAY='<svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 2l11 6-11 6z" fill="currentColor"/></svg>';
+const ICON_PAUSE='<svg width="16" height="16" viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"/></svg>';
+const SPEEDS=[0.5,1,1.5,2];
+let speed=1;try{const v=+localStorage.getItem('tb1-spd');if(SPEEDS.includes(v))speed=v}catch(e){}
+let PB=null;// {i,el,last,paused}
+function updPB(){
+  const s=B(),btn=$('#playBtn'),on=playing&&PB;
+  const running=on&&!PB.paused;
+  btn.innerHTML=(running?ICON_PAUSE:ICON_PLAY)+`<span>${running?'暫停':on?'繼續':'播放'}</span>`;
+  btn.setAttribute('aria-label',running?'暫停':on?'繼續播放':'播放');
+  $('#stopBtn').hidden=!on;
+  $('#spdBtn').textContent=`速度 ${speed}x`;
+  $('#pbInfo').textContent=on?`${PB.paused?'暫停於':'步驟'} ${PB.i+1}→${Math.min(PB.i+2,s.steps.length)}／${s.steps.length}`:(s.steps.length>=2?`共 ${s.steps.length} 個步驟`:'記錄兩個以上步驟就能播放');
+}
+function stop(){playing=false;PB=null;draw();updPB()}
+const HOLD=450,MOVE=950;
+function frame(ts){
+  const s=B();
+  if(!playing||!PB||PB.paused)return;
+  if(PB.last===null)PB.last=ts;
+  PB.el+=(ts-PB.last)*speed;PB.last=ts;
+  let k=PB.el<HOLD?0:(PB.el-HOLD)/MOVE;
+  if(k>=1){
+    PB.i++;PB.el=0;k=0;
+    if(PB.i>=s.steps.length-1){snap();Object.assign(s,shot(s.steps[PB.i]));cur=PB.i;save();stop();return}
+    updPB();
+  }
+  cur=PB.i;
+  const a=s.steps[PB.i],b=s.steps[PB.i+1],e=k<.5?2*k*k:1-((-2*k+2)**2)/2;
+  const lerp=(p,q)=>[p[0]+(q[0]-p[0])*e,p[1]+(q[1]-p[1])*e];
+  draw({o:a.o.map((p,j)=>lerp(p,b.o[j])),d:a.d.map((p,j)=>lerp(p,b.d[j])),b:lerp(um(ballAt(a)),um(ballAt(b))),h:-1,def:s.def,lines:a.lines,steps:s.steps});
+  requestAnimationFrame(frame);
+}
 function play(){
   const s=B();
   if(s.steps.length<2){toast('先記錄至少兩個步驟，再按播放');return}
-  playing=true;$('#playBtn').innerHTML=STOP;$('#playBtn').setAttribute('aria-label','停止');
-  const HOLD=450,MOVE=950;let i=0,t0=null;
-  const frame=ts=>{
-    if(!playing)return;
-    if(t0===null)t0=ts;
-    const el=ts-t0;let k=el<HOLD?0:(el-HOLD)/MOVE;
-    if(k>=1){i++;t0=ts;k=0;if(i>=s.steps.length-1){snap();Object.assign(s,shot(s.steps[i]));cur=i;save();stop();return}}
-    cur=i;
-    const a=s.steps[i],b=s.steps[i+1],e=k<.5?2*k*k:1-((-2*k+2)**2)/2;
-    const lerp=(p,q)=>[p[0]+(q[0]-p[0])*e,p[1]+(q[1]-p[1])*e];
-    draw({o:a.o.map((p,j)=>lerp(p,b.o[j])),d:a.d.map((p,j)=>lerp(p,b.d[j])),b:lerp(um(ballAt(a)),um(ballAt(b))),h:-1,def:s.def,lines:a.lines,steps:s.steps});
-    requestAnimationFrame(frame);
-  };
+  playing=true;PB={i:0,el:0,last:null,paused:false};updPB();
   requestAnimationFrame(frame);
 }
-$('#playBtn').onclick=()=>playing?stop():play();
+$('#playBtn').onclick=()=>{
+  if(!playing){play();return}
+  PB.paused=!PB.paused;PB.last=null;updPB();
+  if(!PB.paused)requestAnimationFrame(frame);
+};
+$('#stopBtn').onclick=stop;
+$('#spdBtn').onclick=()=>{speed=SPEEDS[(SPEEDS.indexOf(speed)+1)%SPEEDS.length];try{localStorage.setItem('tb1-spd',String(speed))}catch(e){}updPB();toast(`播放速度 ${speed}x`)};
 
 /* ---- 戰術庫 ---- */
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
