@@ -21,12 +21,13 @@
    PICTURE: the court itself, filling the screen; pieces are magnets
    COLOUR and TYPE: arena navy ground, maple court, red offense, blue defense, orange ball; Barlow Condensed numbers + Noto Sans TC
    LAYOUT: thin header, court fills, tool tray at the thumb */
-:root{color-scheme:light dark;--bg:light-dark(#10213a,#09121f);--bar:light-dark(#172b4d,#0f1b30);--chip:light-dark(#233a63,#1a2a46);--ink:#f4efe6;--mute:#a9b8cf;--acc:#f08a24;--off:#d62839;--def:#1f5aa8;--line:#1a1410}
+:root{color-scheme:dark;--bg:#10213a;--bar:#172b4d;--chip:#233a63;--ink:#f4efe6;--mute:#a9b8cf;--acc:#f08a24;--off:#d62839;--def:#1f5aa8;--line:#1a1410}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Noto Sans TC",system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Noto Sans TC",system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;-webkit-touch-callout:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;background:var(--chip);border:0;border-radius:10px;min-height:44px;min-width:44px;padding:0 12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none}
+button{touch-action:manipulation}
 button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 button[aria-pressed=true]{background:var(--acc);color:#1b0f02}
 [hidden]{display:none!important}
@@ -105,16 +106,22 @@ header{position:relative;z-index:5}
 footer{background:var(--bar);padding:8px 10px 10px;display:grid;gap:8px}
 .row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;align-items:center}
 .row::-webkit-scrollbar{display:none}
-.tool{flex-direction:column;gap:2px;min-width:56px;padding:5px 8px;font-size:12px;min-height:48px}
+.tool{flex-direction:column;gap:2px;min-width:0;padding:5px 4px;font-size:12px;min-height:48px}
+#tools{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .tool svg{width:30px;height:16px}
 .sep{width:1px;align-self:stretch;background:#ffffff26;flex:none;margin:6px 2px}
 .chip{min-width:40px;border-radius:999px;font:700 18px "Barlow Condensed",sans-serif;padding:0 10px}
 .chip.on{background:var(--ink);color:var(--bg)}
 .small{font-size:13px}
+.edit{flex-wrap:wrap;overflow:visible}
+.stepgrp{display:flex;gap:6px;align-items:center;flex:1 1 auto;min-width:0}
+#steps{flex:0 1 auto;min-width:0}
+@media(max-width:600px){.edit .sep{display:none}.stepgrp{flex-basis:100%}}
 .pb{border-top:1px solid #ffffff1a;padding-top:8px}
 .pbmain{background:var(--acc);color:#1b0f02;font-weight:700;min-width:96px}
 #spdBtn{font-variant-numeric:tabular-nums;min-width:86px}
-#pbInfo{font-size:13px;color:var(--mute);white-space:nowrap;padding-left:4px}
+#pbInfo{font-size:13px;color:var(--mute);white-space:nowrap;padding-left:4px;flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:400px){.pbmain{min-width:84px}#spdBtn{min-width:0}#stopBtn{padding:0 10px}}
 #hint{font-size:12px;color:var(--mute);padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
 @media(min-width:760px){footer{grid-template-columns:auto minmax(0,1fr);align-items:center}#hint,.pb{grid-column:1/-1}}
@@ -128,14 +135,16 @@ footer{background:var(--bar);padding:8px 10px 10px;display:grid;gap:8px}
     <button class="tool" data-t="scr" aria-pressed="false"><svg viewBox="0 0 30 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 8h24M26 2.5v11"/></svg>掩護</button>
     <button class="tool" data-t="erase" aria-pressed="false"><svg viewBox="0 0 30 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M9 14h14M8 10.5l6.5-7 6 5.5-4.5 5H11z"/></svg>擦除</button>
   </div>
-  <div class="row">
+  <div class="row edit">
     <button id="defBtn" class="small" aria-pressed="false"><span class="dot" style="background:var(--def)"></span>防守</button>
     <button id="clr" class="small">清線</button>
     <button id="rst" class="small">重置</button>
     <span class="sep"></span>
-    <div class="row" id="steps" aria-label="步驟"></div>
-    <button id="addStep" class="small">＋記錄步驟</button>
-    <button id="delStep" class="small" hidden>刪除步驟</button>
+    <div class="stepgrp">
+      <div class="row" id="steps" aria-label="步驟"></div>
+      <button id="addStep" class="small">＋記錄步驟</button>
+      <button id="delStep" class="small" hidden>刪除步驟</button>
+    </div>
   </div>
   <div class="row pb" role="group" aria-label="播放控制">
     <button id="playBtn" class="pbmain" aria-label="播放"></button>
@@ -149,7 +158,7 @@ footer{background:var(--bar);padding:8px 10px 10px;display:grid;gap:8px}
 <style>
 #lib{position:fixed;inset:0;background:#0009;display:flex;align-items:flex-end;justify-content:center;z-index:10;padding:env(safe-area-inset-top) 0 0}
 #lib[hidden]{display:none}
-.card{background:var(--bar);width:min(560px,100%);max-height:86dvh;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.card{background:var(--bar);width:min(560px,100%);max-height:86vh;max-height:86dvh;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
 @media(min-width:620px){#lib{align-items:center}.card{border-radius:18px}}
 .card .top{display:flex;align-items:center;justify-content:space-between}
 .card h2{margin:0;font:700 24px/1 "Barlow Condensed","Noto Sans TC",sans-serif}
@@ -241,7 +250,7 @@ ${end()}${full?`<g transform="translate(28 0) scale(-1 1)">${end()}</g><circle c
 function layout(){
   const len=LEN[S.mode];
   flip=S.mode==='half';
-  vert=flip||wrap.clientHeight>wrap.clientWidth*1.05;
+  {const W=wrap.clientWidth,H=wrap.clientHeight;vert=flip||Math.min(W/16.6,H/29.6)>Math.min(W/29.6,H/16.6)}
   const cw=vert?15:len,ch=vert?len:15;
   svg.setAttribute('viewBox',`-.8 -.8 ${cw+1.6} ${ch+1.6}`);
   const c=$('#court');
