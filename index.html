@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>籃球戰術板</title>
+<meta name="claude:search" content="A basketball tactics board web app with half-court and full-court views. Drag numbered offense and defense players (positions 1 to 5) and a ball around a white court with black lines, draw cut, pass, dribble and screen lines, record steps to play back a set play as an animation, save named plays in a play library that syncs to the account, and share plays with teammates by a copyable share code. Defense can switch between 2-3 zone, 3-2 zone and man-to-man. Like a coach's whiteboard or clipboard for drawing plays.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#10213a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="戰術板">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+TC:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a coach's clipboard at a timeout — quick, sure, nothing extra
+   IDEA: the magnetic tactics board, white board with black court lines under navy arena chrome
+   PICTURE: the court itself, filling the screen; pieces are magnets
+   COLOUR and TYPE: arena navy ground, maple court, red offense, blue defense, orange ball; Barlow Condensed numbers + Noto Sans TC
+   LAYOUT: thin header, court fills, tool tray at the thumb */
+:root{color-scheme:light dark;--bg:light-dark(#10213a,#09121f);--bar:light-dark(#172b4d,#0f1b30);--chip:light-dark(#233a63,#1a2a46);--ink:#f4efe6;--mute:#a9b8cf;--acc:#f08a24;--off:#d62839;--def:#1f5aa8;--line:#1a1410}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Noto Sans TC",system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:var(--chip);border:0;border-radius:10px;min-height:44px;min-width:44px;padding:0 12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:var(--acc);color:#1b0f02}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:center;gap:8px;padding:8px 12px}
+.ttl{margin-right:auto;display:flex;flex-direction:column;gap:2px}
+h1{font:700 26px/1 "Barlow Condensed","Noto Sans TC",sans-serif;margin:0;white-space:nowrap}
+h1 span{color:var(--acc)}
+#pn{background:none;min-height:0;min-width:0;padding:0;font-size:13px;color:var(--mute);justify-content:flex-start;max-width:42vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;text-align:left}
+#pn:focus-visible{outline-offset:1px}
+header{position:relative;z-index:5}
+.dd{position:relative}
+#dfBtn{gap:4px;padding:0 10px}
+.menu{position:absolute;right:0;top:calc(100% + 6px);background:var(--bar);border:1px solid #ffffff22;border-radius:14px;padding:6px;display:grid;gap:2px;min-width:180px;box-shadow:0 12px 30px #0008}
+.menu[hidden]{display:none}
+.menu .mh{font-size:12px;color:var(--mute);padding:4px 10px}
+.menu button{background:none;justify-content:flex-start;width:100%;padding:0 12px}
+.menu button:hover{background:var(--chip)}
+.menu button[aria-checked=true]{color:var(--acc);font-weight:700}
+.menu button[aria-checked=true]::after{content:"✓";margin-left:auto}
+@media(max-width:420px){header{gap:6px;padding:8px}.seg button{padding:0 9px}header>button,#dfBtn{min-width:40px;padding:0 8px}h1{font-size:23px}}
+.seg{display:flex;background:var(--chip);border-radius:12px;padding:3px}
+.seg button{background:none;min-height:38px;padding:0 14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+<header>
+  <div class="ttl"><h1>戰術板<span>.</span></h1><button id="pn">未命名戰術</button></div>
+  <div class="seg" role="group" aria-label="場地">
+    <button id="mHalf" aria-pressed="true">半場</button>
+    <button id="mFull" aria-pressed="false">全場</button>
+  </div>
+  <div class="dd">
+    <button id="dfBtn" aria-haspopup="menu" aria-expanded="false" aria-label="防守陣型"><span id="dfLbl">陣型</span><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    <div id="dfMenu" class="menu" role="menu" hidden>
+      <div class="mh">防守陣型</div>
+      <button role="menuitemradio" data-f="23">2-3 區域聯防</button>
+      <button role="menuitemradio" data-f="32">3-2 區域聯防</button>
+      <button role="menuitemradio" data-f="man">盯人防守</button>
+      <button role="menuitemradio" data-f="off">不顯示防守</button>
+    </div>
+  </div>
+  <button id="libBtn" aria-label="戰術庫"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 3h10l2 2v12H4z"/><path d="M7 3v5h6V3M7 17v-5h6v5"/></svg></button>
+  <button id="undo" aria-label="復原"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4L3 8l4 4"/><path d="M3 8h9a5 5 0 010 10H8"/></svg></button>
+</header>
+
+<style>
+#wrap{flex:1;position:relative;min-height:0}
+#svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.oob{fill:#e6e8eb}.court{fill:#fff}.arc3,.paint,.cc{fill:none}
+.ln{fill:none;stroke:#111;stroke-width:.06}.dash{stroke-dasharray:.25 .2}
+.bb{stroke:#111;stroke-width:.13}.rim{fill:none;stroke:#111;stroke-width:.07}
+.lnk{fill:none;stroke:var(--line);stroke-width:.1;stroke-linecap:round;stroke-linejoin:round}
+.pz{stroke-dasharray:.32 .22}.hd{fill:var(--line)}
+.live .lnk{stroke:#3b2a1a}
+.pc .sh{fill:#0005}.pc .bd{stroke:#fff;stroke-width:.07}
+.off .bd{fill:var(--off)}.def .bd{fill:var(--def)}
+.pc text{fill:#fff;font:700 .62px "Barlow Condensed",sans-serif;text-anchor:middle}
+.tool-move .pc,.tool-move .ball{cursor:grab}
+#toast{position:absolute;left:50%;top:12px;transform:translate(-50%,-8px);background:#000c;color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+<div id="wrap">
+  <svg id="svg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-label="籃球場">
+    <g id="court"></g>
+    <g id="lns"></g>
+    <g id="pcs"></g>
+  </svg>
+  <div id="toast"></div>
+</div>
+
+<style>
+footer{background:var(--bar);padding:8px 10px 10px;display:grid;gap:8px}
+.row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;align-items:center}
+.row::-webkit-scrollbar{display:none}
+.tool{flex-direction:column;gap:2px;min-width:56px;padding:5px 8px;font-size:12px;min-height:48px}
+.tool svg{width:30px;height:16px}
+.sep{width:1px;align-self:stretch;background:#ffffff26;flex:none;margin:6px 2px}
+.chip{min-width:40px;border-radius:999px;font:700 18px "Barlow Condensed",sans-serif;padding:0 10px}
+.chip.on{background:var(--ink);color:var(--bg)}
+.small{font-size:13px}
+#hint{font-size:12px;color:var(--mute);padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+@media(min-width:760px){footer{grid-template-columns:auto minmax(0,1fr);align-items:center}#hint{grid-column:1/-1}}
+</style>
+<footer>
+  <div class="row" id="tools" role="group" aria-label="工具">
+    <button class="tool" data-t="move" aria-pressed="true"><svg viewBox="0 0 30 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="8" r="4" fill="currentColor"/><path d="M2 8h6M22 8h6M5 5L2 8l3 3M25 5l3 3-3 3"/></svg>移動</button>
+    <button class="tool" data-t="cut" aria-pressed="false"><svg viewBox="0 0 30 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8h21"/><path d="M21 3.5l7 4.5-7 4.5z" fill="currentColor" stroke="none"/></svg>跑位</button>
+    <button class="tool" data-t="pass" aria-pressed="false"><svg viewBox="0 0 30 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3"><path d="M2 8h20"/><path d="M21 3.5l7 4.5-7 4.5z" fill="currentColor" stroke="none"/></svg>傳球</button>
+    <button class="tool" data-t="drib" aria-pressed="false"><svg viewBox="0 0 30 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8l2.5-3.5 2.5 7 2.5-7 2.5 7 2.5-7 2.5 3.5H22"/><path d="M21 3.5l7 4.5-7 4.5z" fill="currentColor" stroke="none"/></svg>運球</button>
+    <button class="tool" data-t="scr" aria-pressed="false"><svg viewBox="0 0 30 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 8h24M26 2.5v11"/></svg>掩護</button>
+    <button class="tool" data-t="erase" aria-pressed="false"><svg viewBox="0 0 30 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M9 14h14M8 10.5l6.5-7 6 5.5-4.5 5H11z"/></svg>擦除</button>
+  </div>
+  <div class="row">
+    <button id="defBtn" class="small" aria-pressed="false"><span class="dot" style="background:var(--def)"></span>防守</button>
+    <button id="clr" class="small">清線</button>
+    <button id="rst" class="small">重置</button>
+    <span class="sep"></span>
+    <div class="row" id="steps" aria-label="步驟"></div>
+    <button id="addStep" class="small">＋記錄步驟</button>
+    <button id="playBtn" aria-label="播放"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 2l11 6-11 6z" fill="currentColor"/></svg></button>
+    <button id="delStep" class="small" hidden>刪除步驟</button>
+  </div>
+  <div id="hint"></div>
+</footer>
+
+<style>
+#lib{position:fixed;inset:0;background:#0009;display:flex;align-items:flex-end;justify-content:center;z-index:10;padding:env(safe-area-inset-top) 0 0}
+#lib[hidden]{display:none}
+.card{background:var(--bar);width:min(560px,100%);max-height:86dvh;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+@media(min-width:620px){#lib{align-items:center}.card{border-radius:18px}}
+.card .top{display:flex;align-items:center;justify-content:space-between}
+.card h2{margin:0;font:700 24px/1 "Barlow Condensed","Noto Sans TC",sans-serif}
+.card label{font-size:13px;color:var(--mute)}
+#pname{font:16px "Noto Sans TC",sans-serif;color:var(--ink);background:var(--bg);border:1px solid #ffffff2e;border-radius:10px;min-height:46px;padding:0 12px;width:100%;-webkit-user-select:text;user-select:text}
+#pname:focus{outline:2px solid var(--acc);outline-offset:1px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.pri{background:var(--acc);color:#1b0f02;font-weight:700}
+#plist{list-style:none;margin:4px 0 0;padding:0;overflow-y:auto;display:grid;gap:6px;min-height:60px}
+#plist li{display:flex;gap:6px;align-items:stretch}
+#plist .ld{flex:1;justify-content:flex-start;text-align:left;flex-direction:column;align-items:flex-start;gap:0;padding:8px 12px}
+#plist .ld b{font-weight:700;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#plist .ld small{color:var(--mute);font-size:12px}
+#plist .ld.cur{outline:2px solid var(--acc);outline-offset:-2px}
+#plist .del.arm{background:var(--off);color:#fff}
+.empty{color:var(--mute);font-size:14px;padding:12px 2px}
+.sync{font-size:12px;color:var(--mute)}.sync.ok{color:#7fd3a0}
+#shareBox{border-top:1px solid #ffffff1f;padding-top:8px;display:grid;gap:8px}
+#shareBox summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-weight:700}
+#code{font:13px/1.4 ui-monospace,monospace;color:var(--ink);background:var(--bg);border:1px solid #ffffff2e;border-radius:10px;padding:10px;width:100%;resize:vertical;-webkit-user-select:text;user-select:text;word-break:break-all}
+#code:focus{outline:2px solid var(--acc)}
+#plist .shr{padding:0 10px}
+</style>
+<div id="lib" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="libT">
+    <div class="top"><h2 id="libT">戰術庫</h2><button id="libX">關閉</button></div>
+    <label for="pname">戰術名稱</label>
+    <input id="pname" maxlength="30" placeholder="例如：牛角 Horns、擋拆" autocomplete="off">
+    <div class="acts">
+      <button id="saveCur" class="pri">儲存</button>
+      <button id="saveNew">另存新戰術</button>
+      <button id="newPlay">開新戰術</button>
+    </div>
+    <div id="sync" class="sync">只存在這台裝置</div>
+    <ul id="plist"></ul>
+    <details id="shareBox">
+      <summary>分享／匯入戰術</summary>
+      <div class="acts" style="margin-top:8px"><button id="shareCur" class="small">複製目前戰術的分享碼</button></div>
+      <label for="code">把隊友給你的分享碼貼在這裡，或在這裡看到你的分享碼</label>
+      <textarea id="code" rows="3" spellcheck="false" placeholder="TB1:..."></textarea>
+      <div class="acts"><button id="importBtn" class="small">匯入這個分享碼</button></div>
+    </details>
+  </div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const svg=$('#svg'),wrap=$('#wrap');
+const LEN={half:14,full:28};
+const HINT={move:'拖曳球員或球；把球拖到球員身上就會持球',cut:'在場上畫出跑位路線（從球員身上開始畫會自動對齊）',pass:'畫出傳球路線（虛線）',drib:'畫出運球路線（鋸齒線）',scr:'畫出掩護（線尾為 T 字）',erase:'點一下線條即可刪除'};
+const P=a=>a.map(n=>+n.toFixed(2)).join(' ');
+const D=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+function defaults(){
+  const o=[[8.3,7.5],[5.2,13],[5.2,2],[1.3,13.9],[2.4,5.3]];
+  const d=o.map(([x,y])=>{const dx=1.575-x,dy=7.5-y,l=Math.hypot(dx,dy)||1;return[+(x+dx/l*1.2).toFixed(2),+(y+dy/l*1.2).toFixed(2)]});
+  return{o,d,b:[8.8,8],h:0,def:false,lines:[],steps:[]};
+}
+let S=null;try{S=JSON.parse(localStorage.getItem('tb1'))}catch(e){}
+if(!S||!S.half||!S.full)S={mode:'half',half:defaults(),full:defaults()};
+let tool='move',hist=[],cur=-1,playing=false,drag=null,stroke=null,vert=true;
+const B=()=>S[S.mode];
+const save=()=>{try{localStorage.setItem('tb1',JSON.stringify(S))}catch(e){}};
+const snap=()=>{hist.push(JSON.stringify({m:S.mode,b:B()}));if(hist.length>60)hist.shift()};
+let flip=false;
+const m=p=>flip?[p[1],14-p[0]]:vert?[p[1],p[0]]:[p[0],p[1]];
+const um=q=>flip?[14-q[1],q[0]]:vert?[q[1],q[0]]:[q[0],q[1]];
+let tt;const toast=t=>{const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),1600)};
+
+function end(){return`<path class="arc3" d="M0 .9H2.99A6.75 6.75 0 0 1 2.99 14.1H0Z"/>
+<rect class="paint" x="0" y="5.05" width="5.8" height="4.9"/>
+<path class="ln" d="M0 .9H2.99A6.75 6.75 0 0 1 2.99 14.1H0"/>
+<rect class="ln" x="0" y="5.05" width="5.8" height="4.9"/>
+<path class="ln" d="M5.8 5.7A1.8 1.8 0 0 1 5.8 9.3"/>
+<path class="ln dash" d="M5.8 5.7A1.8 1.8 0 0 0 5.8 9.3"/>
+<path class="ln" d="M1.2 6.25H1.575A1.25 1.25 0 0 1 1.575 8.75H1.2"/>
+<path class="bb" d="M1.2 6.6V8.4"/><path class="rim" d="M1.2 7.5H1.35"/>
+<circle class="rim" cx="1.575" cy="7.5" r=".225"/>`}
+function court(len){
+  const full=len===28;
+  return`<rect class="oob" x="-.8" y="-.8" width="${len+1.6}" height="16.6"/>
+<rect class="court" width="${len}" height="15"/>
+${end()}${full?`<g transform="translate(28 0) scale(-1 1)">${end()}</g><circle class="cc" cx="14" cy="7.5" r=".6"/><circle class="ln" cx="14" cy="7.5" r="1.8"/><path class="ln" d="M14 0V15"/>`:`<path class="ln" d="M14 5.7A1.8 1.8 0 0 0 14 9.3"/>`}
+<rect class="ln" width="${len}" height="15"/>`;
+}
+
+function layout(){
+  const len=LEN[S.mode];
+  flip=S.mode==='half';
+  vert=flip||wrap.clientHeight>wrap.clientWidth*1.05;
+  const cw=vert?15:len,ch=vert?len:15;
+  svg.setAttribute('viewBox',`-.8 -.8 ${cw+1.6} ${ch+1.6}`);
+  const c=$('#court');
+  if(flip)c.setAttribute('transform','matrix(0 -1 1 0 0 14)');else if(vert)c.setAttribute('transform','matrix(0 1 1 0 0 0)');else c.removeAttribute('transform');
+  c.innerHTML=court(len);
+  draw();
+}
+
+function smooth(p){
+  if(p.length<3)return`M${P(p[0])}L${P(p[p.length-1])}`;
+  let d=`M${P(p[0])}`;
+  for(let i=1;i<p.length-1;i++)d+=`Q${P(p[i])} ${P([(p[i][0]+p[i+1][0])/2,(p[i][1]+p[i+1][1])/2])}`;
+  return d+`L${P(p[p.length-1])}`;
+}
+function resample(p,step){
+  const out=[p[0]];let carry=0;
+  for(let i=1;i<p.length;i++){
+    const[ax,ay]=p[i-1],[bx,by]=p[i],seg=Math.hypot(bx-ax,by-ay);if(!seg)continue;
+    let t=step-carry;
+    while(t<=seg){out.push([ax+(bx-ax)*t/seg,ay+(by-ay)*t/seg]);t+=step}
+    carry=seg-(t-step);
+  }
+  out.push(p[p.length-1]);return out;
+}
+function zig(p){
+  const r=resample(p,.22),n=r.length;let d=`M${P(r[0])}`;
+  for(let i=1;i<n;i++){
+    const a=r[i-1],b=r[i],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
+    const off=i<n-3?(i%2?.17:-.17):0;
+    d+=`L${P([b[0]-dy/l*off,b[1]+dx/l*off])}`;
+  }
+  return d;
+}
+function tip(p){
+  const e=p[p.length-1];let i=p.length-2;
+  while(i>0&&D(e,p[i])<.5)i--;
+  const s=p[Math.max(i,0)],dx=e[0]-s[0],dy=e[1]-s[1],l=Math.hypot(dx,dy)||1;
+  return[e,dx/l,dy/l];
+}
+function lineSVG(ln,k){
+  const p=ln.p.map(m);if(p.length<2)return'';
+  const[e,ux,uy]=tip(p);
+  const body=ln.t==='drib'?zig(p):smooth(p);
+  const head=ln.t==='scr'
+    ?`<path class="lnk" style="stroke-width:.13" d="M${P([e[0]-uy*.45,e[1]+ux*.45])}L${P([e[0]+uy*.45,e[1]-ux*.45])}"/>`
+    :`<path class="hd" d="M${P([e[0]+ux*.1,e[1]+uy*.1])}L${P([e[0]-ux*.5-uy*.27,e[1]-uy*.5+ux*.27])}L${P([e[0]-ux*.5+uy*.27,e[1]-uy*.5-ux*.27])}Z"/>`;
+  return`<g class="${k<0?'live':''}"><path class="lnk${ln.t==='pass'?' pz':''}" d="${body}"/>${head}</g>`;
+}
+const ballAt=s=>s.h>=0?(([x,y])=>[x+.42,y-.42])(m(s.o[s.h])):m(s.b);
+const ballSVG=p=>`<g class="ball" transform="translate(${P(p)})"><circle r=".3" fill="#f08a24" stroke="#4a2200" stroke-width=".04"/><path d="M-.3 0H.3M0-.3V.3M-.2-.22Q0 0-.2.22M.2-.22Q0 0 .2.22" fill="none" stroke="#4a2200" stroke-width=".03"/></g>`;
+const pl=(q,n,k)=>`<g class="pc ${k}" transform="translate(${P(m(q))})"><circle class="sh" r=".5" cx=".06" cy=".09"/><circle class="bd" r=".5"/><text y=".21">${n}</text></g>`;
+
+function draw(s=B()){
+  $('#lns').innerHTML=s.lines.map(lineSVG).join('')+(stroke?lineSVG(stroke,-1):'');
+  let h='';
+  if(s.def)s.d.forEach((q,i)=>h+=pl(q,i+1,'def'));
+  s.o.forEach((q,i)=>h+=pl(q,i+1,'off'));
+  $('#pcs').innerHTML=h+ballSVG(ballAt(s));
+  $('#defBtn').setAttribute('aria-pressed',String(!!s.def));
+  {const f=B().def?(B().form||'23'):'off';$('#dfLbl').textContent=f==='off'?'無防守':f==='man'?'盯人':FORMS[f].n.slice(0,3);
+   menu.querySelectorAll('button[data-f]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.f===f)));}
+  $('#pn').textContent=B().pname||'未命名戰術';
+  renderSteps(s);
+}
+function renderSteps(s){
+  $('#steps').innerHTML=s.steps.map((_,i)=>`<button class="chip${i===cur?' on':''}" data-i="${i}" aria-label="步驟 ${i+1}">${i+1}</button>`).join('');
+  $('#delStep').hidden=!s.steps.length;
+}
+const commit=()=>{save();draw()};
+
+function pt(e){const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());return um([q.x,q.y])}
+const clamp=p=>[+Math.min(Math.max(p[0],-.6),LEN[S.mode]+.6).toFixed(2),+Math.min(Math.max(p[1],-.6),15.6).toFixed(2)];
+
+svg.addEventListener('pointerdown',e=>{
+  if(playing)return;
+  const p=pt(e),s=B();
+  if(tool==='erase'){
+    const i=s.lines.findIndex(l=>resample(l.p,.2).some(q=>D(q,p)<.55));
+    if(i>=0){snap();s.lines.splice(i,1);commit()}
+    return;
+  }
+  if(tool==='move'){
+    const bp=um(ballAt(s));let hit=null;
+    if(D(bp,p)<.45)hit={k:'b',at:bp};
+    else{
+      let best=.62;
+      const test=(arr,k)=>arr.forEach((q,i)=>{const d=D(q,p);if(d<best){best=d;hit={k,i,at:q}}});
+      test(s.o,'o');if(s.def)test(s.d,'d');
+    }
+    if(!hit)return;
+    snap();
+    if(hit.k==='b'){s.b=bp;s.h=-1}
+    drag={k:hit.k,i:hit.i,dx:hit.at[0]-p[0],dy:hit.at[1]-p[1]};
+  }else{
+    let st=clamp(p);
+    const near=[...s.o,...(s.def?s.d:[])].find(q=>D(q,p)<.6);
+    if(near)st=[...near];
+    stroke={t:tool,p:[st]};
+  }
+  svg.setPointerCapture(e.pointerId);
+  draw();
+});
+svg.addEventListener('pointermove',e=>{
+  if(drag){
+    const p=pt(e),s=B(),q=clamp([p[0]+drag.dx,p[1]+drag.dy]);
+    if(drag.k==='b')s.b=q;else s[drag.k][drag.i]=q;
+    draw();
+  }else if(stroke){
+    const p=clamp(pt(e));
+    if(D(p,stroke.p[stroke.p.length-1])>.15){stroke.p.push(p);draw()}
+  }
+});
+function up(){
+  const s=B();
+  if(drag){
+    if(drag.k==='b'){let bi=-1,best=.85;s.o.forEach((q,i)=>{const d=D(q,s.b);if(d<best){best=d;bi=i}});s.h=bi}
+    drag=null;commit();
+  }else if(stroke){
+    const raw=stroke.p;let len=0;for(let i=1;i<raw.length;i++)len+=D(raw[i-1],raw[i]);
+    if(len>.6){
+      const keep=[raw[0]];
+      for(let i=1;i<raw.length-1;i++)if(D(raw[i],keep[keep.length-1])>=.3)keep.push(raw[i]);
+      keep.push(raw[raw.length-1]);
+      snap();s.lines.push({t:stroke.t,p:keep});
+    }
+    stroke=null;commit();
+  }
+}
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+
+function setTool(t){
+  tool=t;
+  document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===t)));
+  svg.setAttribute('class','tool-'+t);$('#hint').textContent=HINT[t];
+}
+$('#tools').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTool(b.dataset.t)});
+
+function setMode(md){
+  if(playing)stop();
+  S.mode=md;cur=-1;
+  $('#mHalf').setAttribute('aria-pressed',String(md==='half'));
+  $('#mFull').setAttribute('aria-pressed',String(md==='full'));
+  save();layout();
+}
+$('#mHalf').onclick=()=>setMode('half');
+$('#mFull').onclick=()=>setMode('full');
+
+function undo(){
+  if(playing)return;
+  const h=hist.pop();if(!h){toast('沒有可復原的動作');return}
+  const o=JSON.parse(h);S[o.m]=o.b;cur=-1;
+  if(o.m!==S.mode)setMode(o.m);else commit();
+}
+$('#undo').onclick=undo;
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo()}});
+
+const FORMS={'23':{n:'2-3 區域',p:[[6.3,6],[6.3,9],[2.6,3],[2.6,12],[2,7.5]]},'32':{n:'3-2 區域',p:[[7.8,7.5],[5.6,11.4],[5.6,3.6],[2.3,5],[2.3,10]]},man:{n:'盯人'}};
+const ORDER=['23','32','man'];
+function guard(){
+  const s=B(),bx=1.575,by=7.5,f=FORMS[s.form]||FORMS['23'];
+  if(f.p){s.d=f.p.map(p=>[...p]);return}
+  s.d=s.o.map(([x,y])=>{
+    let dx=bx-x,dy=by-y,l=Math.hypot(dx,dy);
+    if(l<1.2){dx=1;dy=0;l=1}
+    return clamp([x+dx/l*.95,y+dy/l*.95]);
+  });
+}
+$('#defBtn').onclick=()=>{if(playing)return;snap();const s=B();s.def=!s.def;if(s.def)guard();commit();toast(s.def?'防守：'+(FORMS[s.form]||FORMS['23']).n:'已隱藏防守')};
+const menu=$('#dfMenu'),dfBtn=$('#dfBtn');
+const openMenu=v=>{menu.hidden=!v;dfBtn.setAttribute('aria-expanded',String(v))};
+dfBtn.onclick=e=>{e.stopPropagation();openMenu(menu.hidden)};
+document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!e.target.closest('.dd'))openMenu(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape')openMenu(false)});
+menu.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-f]');if(!b)return;
+  openMenu(false);if(playing)return;
+  const s=B(),f=b.dataset.f;snap();
+  if(f==='off'){s.def=false;commit();toast('已隱藏防守');return}
+  s.form=f;s.def=true;guard();commit();toast('防守陣型：'+FORMS[f].n);
+});
+$('#clr').onclick=()=>{if(playing||!B().lines.length)return;snap();B().lines=[];commit();toast('已清除線條')};
+$('#rst').onclick=()=>{if(playing)return;snap();const s=B();S[S.mode]={...defaults(),def:s.def,form:s.form,steps:s.steps,pid:s.pid,pname:s.pname};if(s.def)guard();cur=-1;commit();toast('已重置站位（可復原）')};
+
+const shot=s=>clone({o:s.o,d:s.d,b:s.b,h:s.h,lines:s.lines});
+$('#addStep').onclick=()=>{if(playing)return;const s=B();snap();s.steps.push(shot(s));cur=s.steps.length-1;commit();toast(`已記錄步驟 ${cur+1}`)};
+$('#steps').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||playing)return;
+  const s=B(),i=+b.dataset.i;snap();Object.assign(s,shot(s.steps[i]));cur=i;commit();
+});
+$('#delStep').onclick=()=>{
+  if(playing)return;const s=B();if(!s.steps.length)return;
+  snap();const i=cur>=0&&cur<s.steps.length?cur:s.steps.length-1;s.steps.splice(i,1);
+  toast(`已刪除步驟 ${i+1}`);cur=-1;commit();
+};
+
+const PLAY='<svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 2l11 6-11 6z" fill="currentColor"/></svg>';
+const STOP='<svg width="16" height="16" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor"/></svg>';
+function stop(){playing=false;$('#playBtn').innerHTML=PLAY;$('#playBtn').setAttribute('aria-label','播放');draw()}
+function play(){
+  const s=B();
+  if(s.steps.length<2){toast('先記錄至少兩個步驟，再按播放');return}
+  playing=true;$('#playBtn').innerHTML=STOP;$('#playBtn').setAttribute('aria-label','停止');
+  const HOLD=450,MOVE=950;let i=0,t0=null;
+  const frame=ts=>{
+    if(!playing)return;
+    if(t0===null)t0=ts;
+    const el=ts-t0;let k=el<HOLD?0:(el-HOLD)/MOVE;
+    if(k>=1){i++;t0=ts;k=0;if(i>=s.steps.length-1){snap();Object.assign(s,shot(s.steps[i]));cur=i;save();stop();return}}
+    cur=i;
+    const a=s.steps[i],b=s.steps[i+1],e=k<.5?2*k*k:1-((-2*k+2)**2)/2;
+    const lerp=(p,q)=>[p[0]+(q[0]-p[0])*e,p[1]+(q[1]-p[1])*e];
+    draw({o:a.o.map((p,j)=>lerp(p,b.o[j])),d:a.d.map((p,j)=>lerp(p,b.d[j])),b:lerp(um(ballAt(a)),um(ballAt(b))),h:-1,def:s.def,lines:a.lines,steps:s.steps});
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+$('#playBtn').onclick=()=>playing?stop():play();
+
+/* ---- 戰術庫 ---- */
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let plays=[];try{plays=JSON.parse(localStorage.getItem('tb1-plays'))||[]}catch(e){}
+const savePlays=()=>{try{localStorage.setItem('tb1-plays',JSON.stringify(plays));return true}catch(e){toast('儲存失敗：瀏覽器不允許存資料');return false}};
+const data=s=>clone({o:s.o,d:s.d,b:s.b,h:s.h,def:s.def,form:s.form||'23',lines:s.lines,steps:s.steps});
+const fmt=t=>{const d=new Date(t);return`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+function renderLib(){
+  const pid=B().pid,list=[...plays].sort((a,b)=>b.t-a.t);
+  $('#plist').innerHTML=list.length?list.map(p=>`<li><button class="ld${p.id===pid?' cur':''}" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${p.mode==='half'?'半場':'全場'} · ${p.data.steps.length} 步驟 · ${fmt(p.t)}</small></button><button class="shr small" data-id="${esc(p.id)}">分享</button><button class="del small" data-id="${esc(p.id)}">刪除</button></li>`).join('')
+    :'<li class="empty">還沒有儲存的戰術。輸入名稱後按「儲存」。</li>';
+}
+function openLib(){if(playing)stop();$('#pname').value=B().pname||'';renderLib();$('#lib').hidden=false;}
+const closeLib=()=>{$('#lib').hidden=true};
+function store(asNew){
+  const s=B(),name=$('#pname').value.trim()||'未命名戰術';
+  let p=!asNew&&s.pid&&plays.find(x=>x.id===s.pid);
+  if(p){p.name=name;p.mode=S.mode;p.data=data(s);p.t=Date.now()}
+  else{p={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,mode:S.mode,data:data(s),t:Date.now()};plays.push(p)}
+  if(!savePlays())return;
+  put(p);
+  s.pid=p.id;s.pname=name;commit();renderLib();toast(`已儲存「${name}」`);
+}
+$('#libBtn').onclick=openLib;$('#pn').onclick=openLib;
+$('#libX').onclick=closeLib;
+$('#lib').addEventListener('click',e=>{if(e.target.id==='lib')closeLib()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#lib').hidden)closeLib()});
+$('#pname').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();store(false)}});
+$('#saveCur').onclick=()=>store(false);
+$('#saveNew').onclick=()=>store(true);
+$('#newPlay').onclick=()=>{snap();S[S.mode]={...defaults(),def:B().def};cur=-1;commit();closeLib();toast('已開新戰術（可復原）')};
+$('#plist').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const id=b.dataset.id,p=plays.find(x=>x.id===id);if(!p)return;
+  if(b.classList.contains('del')){
+    if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='確定？';setTimeout(()=>{b.classList.remove('arm');b.textContent='刪除'},3000);return}
+    plays=plays.filter(x=>x.id!==id);savePlays();del(id);
+    for(const k of['half','full'])if(S[k].pid===id){S[k].pid=null}
+    commit();renderLib();toast(`已刪除「${p.name}」`);return;
+  }
+  if(b.classList.contains('shr')){shareOut(p.name,enc({v:1,n:p.name,m:p.mode,d:p.data}));return}
+  snap();S[p.mode]={...clone(p.data),pid:p.id,pname:p.name};cur=-1;closeLib();
+  if(p.mode!==S.mode)setMode(p.mode);else commit();
+  toast(`已載入「${p.name}」`);
+});
+
+/* ---- 分享碼 ---- */
+const enc=o=>'TB1:'+btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+const dec=c=>JSON.parse(decodeURIComponent(escape(atob(c.trim().replace(/^TB1:/i,'').replace(/\s+/g,'')))));
+const okPt=p=>Array.isArray(p)&&p.length===2&&p.every(n=>typeof n==='number'&&isFinite(n));
+const okLines=a=>Array.isArray(a)&&a.every(l=>l&&['cut','pass','drib','scr'].includes(l.t)&&Array.isArray(l.p)&&l.p.every(okPt));
+const okBoard=d=>d&&Array.isArray(d.o)&&d.o.length===5&&d.o.every(okPt)&&Array.isArray(d.d)&&d.d.length===5&&d.d.every(okPt)&&okPt(d.b)&&Number.isInteger(d.h)&&d.h>=-1&&d.h<5&&okLines(d.lines);
+const STANDALONE=!(window.claude&&typeof window.claude.use==='function');
+function copyCode(code,what='分享碼'){
+  $('#code').value=code;$('#shareBox').open=true;
+  try{navigator.clipboard.writeText(code).then(()=>toast(`已複製${what}，貼給隊友就好`),()=>{$('#code').select();toast(`請手動複製下方的${what}`)})}
+  catch(e){$('#code').select();toast(`請手動複製下方的${what}`)}
+}
+function shareOut(name,code){
+  if(!STANDALONE){copyCode(code);return}
+  const url=location.origin+location.pathname+'#p='+encodeURIComponent(code);
+  if(navigator.share){navigator.share({title:'戰術：'+name,text:`籃球戰術「${name}」`,url}).catch(()=>{});return}
+  copyCode(url,'分享連結');
+}
+function importCode(raw){
+  raw=String(raw||'');const k=raw.indexOf('#p=');
+  if(k>=0){try{raw=decodeURIComponent(raw.slice(k+3))}catch(e){}}
+  let o;try{o=dec(raw)}catch(e){o=null}
+  if(!o||!['half','full'].includes(o.m)||!okBoard(o.d)){toast('這個分享碼看不懂，請確認有完整複製');return false}
+  const d=o.d,steps=Array.isArray(d.steps)?d.steps.filter(okBoard).map(x=>({o:x.o,d:x.d,b:x.b,h:x.h,lines:x.lines})):[];
+  const name=String(o.n||'匯入的戰術').slice(0,30);
+  snap();S[o.m]={o:d.o,d:d.d,b:d.b,h:d.h,def:!!d.def,form:ORDER.includes(d.form)?d.form:'23',lines:d.lines,steps,pid:null,pname:name};cur=-1;
+  if(o.m!==S.mode)setMode(o.m);else commit();
+  toast(`已匯入「${name}」，要留著記得按儲存`);return true;
+}
+$('#shareCur').onclick=()=>{const s=B(),n=$('#pname').value.trim()||s.pname||'未命名戰術';shareOut(n,enc({v:1,n,m:S.mode,d:data(s)}))};
+$('#importBtn').onclick=()=>{if(importCode($('#code').value)){$('#code').value='';closeLib()}};
+
+/* ---- 記憶：同步到帳號 ---- */
+let col=null;const pending=new Set();
+const syncLbl=(t,ok)=>{const el=$('#sync');el.textContent=t;el.classList.toggle('ok',!!ok)};
+function put(p){
+  if(!col)return;pending.add(p.id);
+  col.doc(p.id).set({id:p.id,name:p.name,mode:p.mode,t:p.t,json:JSON.stringify(p.data)})
+    .catch(()=>syncLbl('同步失敗，戰術先存在這台裝置'))
+    .finally(()=>pending.delete(p.id));
+}
+function del(id){if(col)col.doc(id).delete().catch(()=>syncLbl('同步失敗，請稍後再試'))}
+async function initCloud(){
+  if(STANDALONE){syncLbl('戰術存在這台裝置，用「分享」把連結傳給隊友');seedBundled();
+    if(location.hash.startsWith('#p=')){importCode(location.hash);try{history.replaceState(null,'',location.pathname)}catch(e){}}
+    return}
+  syncLbl('正在連線到你的帳號…');
+  const timer=setTimeout(()=>{if(!col)syncLbl('連不上帳號，戰術先存在這台裝置')},10000);
+  try{
+    const db=await claude.use('db'),user=await claude.use('user');
+    if(!db||!user){clearTimeout(timer);syncLbl('只存在這台裝置（登入後可同步）');return}
+    const uid=await user.id();if(!uid){clearTimeout(timer);syncLbl('只存在這台裝置');return}
+    const c=db.collection('data/users/'+uid);let first=true;
+    c.onSnapshot(snp=>{
+      const remote=[];
+      for(const d of snp.docs){if(!d.exists)continue;const v=d.data();try{remote.push({id:String(v.id),name:String(v.name),mode:v.mode==='full'?'full':'half',t:+v.t||0,data:JSON.parse(v.json)})}catch(e){}}
+      const ids=new Set(remote.map(p=>p.id));
+      if(first&&!(snp.metadata&&snp.metadata.fromCache)){
+        first=false;clearTimeout(timer);col=c;
+        const local=plays.filter(p=>!ids.has(p.id));
+        local.forEach(put);remote.push(...local);
+        syncLbl('已同步到你的帳號，換裝置登入也看得到',true);
+      }else if(col){remote.push(...plays.filter(p=>!ids.has(p.id)&&pending.has(p.id)))}
+      else return;
+      plays=remote;savePlays();
+      if(!$('#lib').hidden)renderLib();
+    },()=>{clearTimeout(timer);syncLbl('同步失敗，戰術先存在這台裝置')});
+  }catch(e){clearTimeout(timer);syncLbl('只存在這台裝置')}
+}
+async function seedBundled(){
+  try{
+    const r=await fetch('plays.json',{cache:'no-cache'});if(!r.ok)return;
+    const arr=await r.json();if(!Array.isArray(arr))return;
+    let seen=[];try{seen=JSON.parse(localStorage.getItem('tb1-seen'))||[]}catch(e){}
+    const have=new Set(plays.map(p=>p.id));let n=0;
+    for(const p of arr){
+      if(!p||typeof p.id!=='string'||seen.includes(p.id))continue;
+      seen.push(p.id);
+      if(!have.has(p.id)&&okBoard(p.data)&&['half','full'].includes(p.mode)){plays.push({id:p.id,name:String(p.name).slice(0,30),mode:p.mode,t:+p.t||Date.now(),data:p.data});n++}
+    }
+    try{localStorage.setItem('tb1-seen',JSON.stringify(seen))}catch(e){}
+    if(n){savePlays();if(!$('#lib').hidden)renderLib();toast(`已載入 ${n} 個內建戰術，點右上角儲存圖示查看`)}
+  }catch(e){}
+}
+initCloud();
+
+const ro=new ResizeObserver(()=>layout());ro.observe(wrap);
+setTool('move');
+$('#mHalf').setAttribute('aria-pressed',String(S.mode==='half'));
+$('#mFull').setAttribute('aria-pressed',String(S.mode==='full'));
+layout();
+if(document.fonts)document.fonts.ready.then(()=>draw());
+try{if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+}
+</script>
+</body>
+</html>
